@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DriftLab — simulateur automobile physique</title>
+<style>
+  :root { --ink:#eef2f7; --dim:#9aa4b2; --accent:#ffb020; --panel:rgba(12,15,20,.62); --line:rgba(255,255,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#10141a; color:var(--ink); font:14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; outline:none; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #hud { position:fixed; left:20px; bottom:20px; display:flex; gap:14px; align-items:flex-end; pointer-events:none; }
+  #speedo { padding:12px 18px 10px; min-width:190px; }
+  #spd { font-size:64px; font-weight:700; letter-spacing:-.02em; font-variant-numeric: tabular-nums; line-height:1; }
+  #speedo small { color:var(--dim); margin-left:6px; font-size:14px; }
+  #rpmrow { display:flex; align-items:center; gap:10px; margin-top:8px; }
+  #rpmbar { position:relative; flex:1; height:10px; border-radius:6px; background:rgba(255,255,255,.1); overflow:hidden; }
+  #rpmfill { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--accent); transition: width .05s linear; }
+  #rpmfill.red { background:#ff4b3e; }
+  #rpmtext { color:var(--dim); font-size:12px; min-width:84px; text-align:right; font-variant-numeric: tabular-nums; }
+  #gear { padding:10px 20px; font-size:56px; font-weight:800; min-width:84px; text-align:center; font-variant-numeric: tabular-nums; }
+  #gear.grind { color:#ff4b3e; }
+  #pedals { display:flex; gap:8px; padding:10px 12px; height:112px; }
+  #pedals div { position:relative; width:14px; border-radius:7px; background:rgba(255,255,255,.1); overflow:hidden; }
+  #pedals i { position:absolute; left:0; right:0; bottom:0; height:0; }
+  #p-clutch { background:#6aa7ff; } #p-brake { background:#ff5a4d; } #p-throttle { background:#43d17a; }
+  #top { position:fixed; left:20px; top:16px; right:20px; display:flex; justify-content:space-between; pointer-events:none; }
+  #status { padding:7px 12px; color:var(--dim); font-size:13px; }
+  #msg { position:fixed; left:50%; top:16%; transform:translateX(-50%); font-size:18px; font-weight:600; text-shadow:0 2px 10px rgba(0,0,0,.6); pointer-events:none; text-align:center; max-width:80vw; }
+  #help { position:fixed; right:20px; top:60px; padding:14px 16px; max-width:360px; line-height:1.55; font-size:13px; }
+  #help.hidden { display:none; }
+  #help b { color:var(--accent); font-weight:600; }
+  kbd { background:rgba(255,255,255,.14); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 6px; font:12px ui-monospace, "SF Mono", Menlo, monospace; }
+  #debug { display:none; position:fixed; right:20px; bottom:20px; padding:12px 14px; font:12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space:pre; pointer-events:none; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; background:#10141a; z-index:10; text-align:center; transition:opacity .4s; }
+  #loading.done { opacity:0; pointer-events:none; }
+  #loading h1 { margin:0 0 8px; font-size:26px; letter-spacing:-.01em; }
+  #loading p { color:var(--dim); margin:0; }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="top"><div id="status" class="panel"></div><div id="camname" style="display:none"></div></div>
+<div id="msg"></div>
+<div id="hud">
+  <div id="speedo" class="panel"><span id="spd">0</span><small>km/h</small><div id="rpmrow"><div id="rpmbar"><div id="rpmfill"></div></div><span id="rpmtext">0 tr/min</span></div></div>
+  <div id="gear" class="panel">N</div>
+  <div id="pedals" class="panel"><div><i id="p-clutch"></i></div><div><i id="p-brake"></i></div><div><i id="p-throttle"></i></div></div>
+</div>
+<div id="help" class="panel">
+  <b>Conduite</b><br>
+  <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>W</kbd><kbd>A</kbd> ou flèches · <kbd>Espace</kbd> frein à main<br>
+  <kbd>I</kbd> contact / démarreur · <kbd>R</kbd> réinitialiser<br>
+  <b>Transmission</b><br>
+  <kbd>T</kbd> automatique ⇄ manuel · manuel : <kbd>Maj</kbd> embrayage, <kbd>E</kbd>/<kbd>F</kbd> ou <kbd>1</kbd>–<kbd>6</kbd>, <kbd>N</kbd>, <kbd>V</kbd> marche arrière<br>
+  <kbd>H</kbd> direction assistée au clavier<br>
+  <b>Vue</b><br>
+  <kbd>C</kbd> caméra (poursuite, intérieur, inspection, libre) · <kbd>X</kbd> carrosserie → mécanique<br>
+  intérieur : glisser · orbite : glisser/molette · libre : clic droit + ZQSD<br>
+  <kbd>G</kbd> télémétrie · <kbd>K</kbd> cette aide
+</div>
+<div id="debug" class="panel"></div>
+<div id="loading"><div><h1>DriftLab</h1><p id="loadmsg">Chargement de la physique et génération de la voiture…</p></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
