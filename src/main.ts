@@ -3,7 +3,7 @@ import { Controls } from './input/controls';
 import { CarView, type BodyMode } from './render/carView';
 import { CameraRig } from './render/cameras';
 import { createMaterials } from './render/materials';
-import { EYE } from './render/parts/bodyParts';
+import { exportAdjustments, loadCarModel, type FitTarget } from './render/carModel';
 import { GameScene } from './render/scene';
 import { PHYSICS_DT, PhysicsWorld } from './sim/world';
 import { Vehicle, type DriveInputs } from './sim/vehicle';
@@ -26,9 +26,34 @@ async function boot(): Promise<void> {
     const view = new CarView(vehicle, mats);
     gs.scene.add(view.root);
 
+    const hud = new Hud();
+    // modèle 3D optionnel : déposé dans public/models/car (manifest.json + .glb), sinon la carrosserie procédurale reste en place
+    const f = vehicle.corners[0];
+    const r = vehicle.corners[2];
+    const target: FitTarget = {
+      wheelbase: sportCoupe.wheelbase,
+      frontX: f.x,
+      rearX: r.x,
+      wheelCenterY: -sportCoupe.cgHeight + sportCoupe.front.tire.radius,
+      trackHalf: (sportCoupe.front.trackHalf + sportCoupe.rear.trackHalf) / 2,
+      wheelRadius: sportCoupe.front.tire.radius,
+      length: sportCoupe.length,
+    };
+    let modelRes = null as Awaited<ReturnType<typeof loadCarModel>>;
+    try {
+      loadMsg.textContent = 'Recherche d’un modèle 3D de voiture…';
+      modelRes = await loadCarModel(`${import.meta.env.BASE_URL}models/car/`, target, mats);
+      if (modelRes) {
+        view.attachModel(modelRes);
+        const c = modelRes.manifest.credit;
+        if (c) hud.setCredit(`« ${c.title ?? 'Modèle 3D'} » par ${c.author ?? '?'} (${c.source ?? ''}), ${c.license ?? ''}. Modifié : recalé, repeint, roues remplacées par les roues simulées.`);
+      }
+    } catch (err) {
+      console.warn('[modèle 3D] échec du chargement, carrosserie procédurale conservée :', err);
+    }
+
     const controls = new Controls();
     const rig = new CameraRig(gs.camera, canvas, controls);
-    const hud = new Hud();
     hud.hideHelpLater(16000);
     canvas.focus();
 
@@ -90,13 +115,21 @@ async function boot(): Promise<void> {
       view.update(pos, quat);
       gs.syncProps();
       gs.followSun(pos);
-      eye.copy(EYE).applyQuaternion(quat).add(pos);
+      eye.copy(view.eye).applyQuaternion(quat).add(pos);
       rig.update(dt, pos, quat, vehicle.ch.vel, eye);
       hud.update(dt, vehicle, rig.name, bodyMode);
       gs.renderer.render(gs.scene, gs.camera);
       requestAnimationFrame(frame);
     };
-    (window as unknown as Record<string, unknown>).driftlab = { vehicle, physics, view, rig };
+    (window as unknown as Record<string, unknown>).driftlab = {
+      vehicle,
+      physics,
+      view,
+      rig,
+      model: modelRes,
+      /** Après avoir déplacé model.pivot à la main (ex. driftlab.model.pivot.position.x += 0.02), affiche les valeurs à reporter dans manifest.json. */
+      adjustments: () => (modelRes ? exportAdjustments(modelRes) : null),
+    };
     document.getElementById('loading')!.classList.add('done');
     requestAnimationFrame(frame);
   } catch (err) {

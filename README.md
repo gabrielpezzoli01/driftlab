@@ -35,4 +35,7 @@ Caméra libre : clic droit maintenu + ZQSD/WASD, E/F monter-descendre, Maj accé
 2. Réglages → Pages → Source : **GitHub Actions**.
 3. Chaque push construit et publie (`.github/workflows/deploy.yml`).
 
-Voir `PROJECT_STATUS.md`, `ROADMAP.md`, `TECHNICAL_ARCHITECTURE.md`.
+## Modèle 3D de voiture
+La carrosserie peut être remplacée par un modèle GLB (cahier des charges : `docs/MODELS.md`). `npm run inspect-glb -- fichier.glb` contrôle un fichier avant dépôt.
+
+Voir `PROJECT_STATUS.md`, `ROADMAP.md`, `TECHNICAL_ARCHITECTURE.md`, `CREDITS.md`.

@@ -89,3 +89,9 @@ Prévu, non fait : remplacer le châssis rigide par un maillage de nœuds/poutre
 - Jante : fût de révolution, 5 rayons en Y extrudés avec dish, écrous hexagonaux. Frein : disque ventilé percé (80 perçages, 36 ailettes), cloche, étrier 4 pistons.
 - Moteur/boîte/pont : vilebrequin à 5 paliers, pistons à segments, bielles, volant moteur à couronne dentée, pignons à dents trapézoïdales **déphasés pour engrener**, satellites et planétaires.
 - Textures : PBR procédurales (albédo + normal + ORM) générées au chargement (aucun fichier binaire dans le dépôt).
+
+## 9. Modèle 3D importé (`render/carModel.ts`)
+- `loadCarModel` lit `public/models/car/manifest.json` puis le `.glb` (GLTFLoader + Draco + Meshopt). Absent → carrosserie procédurale inchangée.
+- `prepareModel` : (1) matrice modèle→châssis (axes avant/haut, unités, lacet) ; (2) détection des 4 roues par nom (mots entiers, exclusions « steer / arch / well ») et regroupement par quadrant ; (3) **échelle uniforme = empattement physique / empattement du modèle**, alignement des essieux avant/arrière, de la hauteur des centres de roue et du centre latéral ; (4) masquage des roues du modèle ; (5) matériaux : verre du jeu, peinture du jeu (couleur d'origine), le reste conservé ; (6) volant : centre et normale par analyse en composantes principales des sommets, animé avec la direction ; (7) avertissements si échelle, voie ou rayon s'écartent de la physique.
+- La physique n'est lue que pour la cible (`FitTarget` : empattement, essieux, hauteur de roue, voie) ; rien n'y est écrit.
+- `src/tools/glb.ts` : lecteur/inspecteur GLB sans dépendance (Node), utilisé par `npm run inspect-glb` et les tests.

@@ -24,6 +24,12 @@ ZQSD/WASD, Espace, R, C, I, T, H, X, G, K, embrayage/boîte manuels et assistés
 - [x] Workflow GitHub Pages écrit
 - [ ] Dépôt GitHub connecté et premier déploiement
 
+## Visuel (retour de session 2)
+- [x] Pipeline d'intégration GLB + cahier des charges (docs/MODELS.md)
+- [ ] Modèle retenu intégré et recalé (en attente du fichier)
+- [ ] Environnement : décor, route/piste, bâtiments, arbres, barrières (modèles CC0/CC BY ou procédural)
+- [ ] Vue arrière / arches : vérification visuelle par le propriétaire
+
 ## Après les essais (priorités proposées)
 1. **Étalonnage** d'après les retours (raideurs, adhérence, embrayage, assistances).
 2. **Son moteur** (synthèse Web Audio pilotée par régime, charge, cylindres).

@@ -1,0 +1,16 @@
+{
+  "file": "car.glb",
+  "forward": "+z",
+  "up": "+y",
+  "units": 1,
+  "fit": "wheels",
+  "trackFit": "uniform",
+  "paint": "ours",
+  "interior": "model",
+  "credit": {
+    "title": "Widebody Drift Coupe",
+    "author": "vinish.dev",
+    "source": "https://vinish.dev/free-3d-models/",
+    "license": "CC BY 4.0"
+  }
+}

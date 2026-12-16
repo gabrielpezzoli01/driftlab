@@ -18,10 +18,17 @@ export class Hud {
     debug: $('debug'),
     help: $('help'),
     cam: $('camname'),
+    credit: $('credit'),
   };
   private acc = 0;
   private fps = 60;
   debugOn = false;
+
+  /** Mention de crédit (licence CC BY) affichée en permanence. */
+  setCredit(text: string): void {
+    this.el.credit.textContent = text;
+    this.el.credit.style.display = 'block';
+  }
 
   toggleDebug(): void {
     this.debugOn = !this.debugOn;

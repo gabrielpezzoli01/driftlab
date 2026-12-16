@@ -1,8 +1,15 @@
 # État du projet
 
-_Dernière mise à jour : 15 décembre 2026 — session 1._
+_Dernière mise à jour : 15 décembre 2026 — session 2._
 
-## Ce qui a été **vérifié** (par outils, sans lancer de partie)
+## Session 2 — retour des essais (publié sur GitHub Pages)
+- **Retour** : physique, moteur, transmission, suspensions **conservés tels quels**. Visuel insuffisant : voiture « bloc » vue de dos, arrière plat, roues à peine visibles, environnement vide.
+- **Fait** : pipeline d'intégration d'un modèle GLB (chargeur, recalage sur les essieux physiques, masquage des roues du modèle, repeinture, vitres, volant animé, crédit CC BY affiché, `npm run inspect-glb`, cahier des charges `docs/MODELS.md`). **Aucun fichier de physique modifié.** Sans modèle déposé, le jeu se comporte exactement comme avant.
+- **En attente** : le modèle lui-même (candidat n°1 : « Widebody Drift Coupe », CC BY 4.0, vinish.dev) ; mesure réelle de sa voie avant de choisir entre `squash`, voie physique élargie (accord requis) ou autre candidat.
+- **Pas encore fait** : environnement (décor, bâtiments, arbres, route), demandé comme second chantier.
+- Vérifié : 68 tests (dont recalage et inspecteur sur un GLB jouet généré). **Non vérifié** : rendu réel d'un vrai modèle (je ne vois pas les images), état du modèle une fois dans la scène.
+
+## Ce qui a été **vérifié** (session 1) (par outils, sans lancer de partie)
 - `tsc --noEmit` (TypeScript strict) : aucune erreur.
 - `vite build` : build de production OK (~5 Mo, dont ~2 Mo de WASM Rapier).
 - **50 tests Vitest** (formules, géométrie, assemblage statique) :
