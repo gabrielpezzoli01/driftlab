@@ -74,3 +74,13 @@ assets/candidates/<nom>.glb          candidats de repli (non publiés)
 ```
 Sans `manifest.json`, le jeu garde la carrosserie procédurale. Réglage fin à chaud (console du navigateur) :
 `driftlab.model.pivot.position.x += 0.02` puis `driftlab.adjustments()` donne les valeurs `offset` / `scaleMul` à reporter dans le manifeste.
+
+## 9. Réglages avancés du manifeste (modèle réel : Widebody Drift Coupe)
+| Champ | Rôle |
+|---|---|
+| `hideMaterials` | noms exacts de matériaux dont les pièces sont masquées : la mécanique dessinée dans le modèle (ressorts, amortisseurs, étriers, bras, boulons) fait doublon avec la mécanique simulée. Pour le Widebody : `Spring, Damper, Pad, Caliper_Yellow, Steel, Bolt, Cast, Chassis`. |
+| `materialOverrides` | remplace un matériau du modèle par un matériau du jeu (`carbon`, `paint`, `chrome`, `trim`). Pour le Widebody : `Carbon` → carbone vernis (aileron). |
+| `trackFit` | `uniform` (défaut) ; `squash` écrase latéralement. Le Widebody utilise `uniform` : la physique a été calée sur sa voie (voir TECHNICAL_ARCHITECTURE.md §10). |
+| `hideTokens`, `wheelTokens` | noms de nœuds à masquer en plus (volant du modèle, etc.). |
+
+En vue normale la mécanique du jeu (moteur, boîte, arbre, pont, échappement, traverses) est masquée sous le modèle ; elle réapparaît dans les vues fantôme, sans carrosserie et mécanique (touche X). Les roues, freins et suspensions restent visibles par les passages de roue.

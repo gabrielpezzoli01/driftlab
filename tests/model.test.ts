@@ -12,9 +12,9 @@ const target: FitTarget = {
   wheelbase: car.wheelbase,
   frontX: a,
   rearX: -b,
-  wheelCenterY: -car.cgHeight + car.front.tire.radius,
+  wheelCenterY: -car.cgHeight + (car.front.tire.radius + car.rear.tire.radius) / 2,
   trackHalf: (car.front.trackHalf + car.rear.trackHalf) / 2,
-  wheelRadius: car.front.tire.radius,
+  wheelRadius: (car.front.tire.radius + car.rear.tire.radius) / 2,
   length: car.length,
 };
 
@@ -105,11 +105,11 @@ describe('recalage du modèle sur la physique (statique)', () => {
   });
 
   it('avertit quand le rayon, la voie ou l\'échelle s\'écartent de la physique', async () => {
-    const big = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.7, track: 1.9, radius: 0.4 })), manifest, target, null);
+    const big = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.7, track: 2.2, radius: 0.47 })), manifest, target, null);
     expect(big.warnings.length).toBeGreaterThanOrEqual(2); // voie et rayon
     const long = prepareModel(await parse(buildToyCarGlb({ wheelbase: 3.4 })), manifest, target, null);
     expect(long.warnings.some((w) => w.includes('échelle'))).toBe(true);
-    const ok = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.62, track: 1.51, radius: 0.317 })), manifest, target, null);
+    const ok = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.62, track: 2 * target.trackHalf, radius: target.wheelRadius })), manifest, target, null);
     expect(ok.warnings).toEqual([]);
   });
 
@@ -156,7 +156,7 @@ import { exportAdjustments, findSteeringWheel, smallestEigenvector } from '../sr
 
 describe('recalage avancé', () => {
   it('trackFit "squash" amène les roues sur la voie physique sans changer l\'empattement', async () => {
-    const res = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.7, track: 1.9 })), { file: 'x', trackFit: 'squash' }, target, null);
+    const res = prepareModel(await parse(buildToyCarGlb({ wheelbase: 2.7, track: 2.2 })), { file: 'x', trackFit: 'squash' }, target, null);
     res.root.updateMatrixWorld(true);
     const w = detectWheels(res.root, DEFAULT_WHEEL_TOKENS)!;
     expect(w.centers.FR.z - w.centers.FL.z).toBeCloseTo(2 * target.trackHalf, 3);
@@ -192,5 +192,17 @@ describe('recalage avancé', () => {
     expect(Math.abs(res.steering!.axis.z)).toBeGreaterThan(0.99);
     expect(res.steering!.axis.x).toBeLessThanOrEqual(1e-6);
     expect(findSteeringWheel(new THREE.Group())).toBeNull();
+  });
+});
+
+describe('matériaux à masquer (pièces mécaniques en doublon)', () => {
+  it('un maillage dont le matériau est dans hideMaterials est masqué et exclu de l\'extérieur ; les autres restent', async () => {
+    const scene = await parse(buildToyCarGlb());
+    const res = prepareModel(scene, { file: 'x', hideMaterials: ['lamp'] }, target, null);
+    const lamp = scene.getObjectByName('Brake_Light')!;
+    expect(lamp.visible).toBe(false);
+    expect(res.exterior.map((o) => o.name)).not.toContain('Brake_Light');
+    expect(scene.getObjectByName('Body')!.visible).toBe(true);
+    expect(res.exterior.map((o) => o.name)).toContain('Body');
   });
 });

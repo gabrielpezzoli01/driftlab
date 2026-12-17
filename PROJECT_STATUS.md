@@ -2,6 +2,36 @@
 
 _Dernière mise à jour : 15 décembre 2026 — session 2._
 
+## Session 3 — physique réelle, par étapes (chantier demandé après publication du Widebody)
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Défauts visuels + voie/roues calées sur le modèle | ✅ fait |
+| 2 | Freinage réel : hydraulique, servofrein à vide, thermique, fading, usure, ABS, frein à main | ✅ fait |
+| 3 | Carburant : réservoir, consommation, ballottement, fuite, flaque, incendie/explosion, ravitaillement | ⏳ prochaine (« continue ») |
+| 4 | Moteur par pression de cylindre : papillon → air → injection → combustion → pression → couple, arbre à cames/soupapes visibles | ⏳ |
+| 5 | Transmission : embrayage thermique, synchros, forçage avec dégâts, cardans, différentiel par glissement | ⏳ |
+| 6 | Pneus (température, usure, pression), transfert de charge, collisions de base | ⏳ |
+
+### Étape 1 — fait
+- **Roues dans les ailes** (cause : voie du modèle 1,64 m pour 2,46 m d'empattement, recalée à 2,62 m = 1,725/1,772 m de voie, pneus 0,357/0,373 m de rayon contre 0,317 m en physique). Solution : **la physique est calée sur le modèle** (voie, pneus AV 309/27 R21,5 et AR 384/23 R22,5, rapport final 43/11 → 51/11 pour garder accélération et vitesse maxi, barres antiroulis abaissées pour garder la raideur de roulis, masse 1 340 kg pour garder 1 180 kg suspendus). Détail et effets dans TECHNICAL_ARCHITECTURE.md §10 ; test `widebody.test.ts` mesure le fichier GLB et exige un écart < 5 mm.
+- **Échappement, crochet avant, éléments du capot** : toute la mécanique procédurale (moteur, boîte, arbre, pont, échappement, traverses) est masquée sous le modèle en vue normale ; elle réapparaît en vues fantôme / sans carrosserie / mécanique (X).
+- **Pièces mécaniques en doublon dans le modèle** (étriers jaunes, ressorts, amortisseurs, bras, boulons : matériaux `Pad, Caliper_Yellow, Spring, Damper, Steel, Bolt, Cast, Chassis`) masquées par `hideMaterials`.
+- **Aileron** : identifié par sa position (matériau `Carbon`, y 1,09–1,22 m, z −2,09…−1,72 m) ; remplacé par le carbone vernis du jeu. Si l'aileron gris est en réalité un autre matériau, dites-le-moi : c'est une ligne du manifeste (`materialOverrides`).
+- **Ombre** : ombre de contact (caisse + 4 pneus) qui suit la voiture et s'estompe au décollage ; ombre portée resserrée et calée sur la grille de texels (plus de décalage ni de scintillement).
+
+### Étape 2 — fait
+Pédale → servofrein (vide du collecteur, réserve finie : moteur coupé la pédale devient dure) → maître-cylindre (pression = force / surface) → circuits AV/AR avec palonnier réglable et retard hydraulique → ABS par roue (désactivable) → étrier : force de serrage = pression × surface des pistons, couple = 2 × μ(T) × force × rayon effectif. Échauffement disque/garniture selon l'énergie dissipée, refroidissement selon la vitesse + rayonnement, fading au-delà de ~500 °C, usure de garniture, frein à main mécanique arrière. Visuel : plaquettes qui se rapprochent du disque, disques qui rougissent.
+**Approximations** : course visuelle des plaquettes amplifiée ×8 ; thermique à 2 nœuds par roue (pas de gradient dans le disque) ; pas d'ébullition du liquide de frein ; ABS = logique à seuils (pas de pompe détaillée) ; μ de garniture constant en pression.
+**Nouvelles touches** : `B` ABS, `[` `]` répartition avant/arrière (aide `K`). Télémétrie `G` : pédale, vide servo, pressions maître-cylindre/circuits/étriers, couple, températures disque et garniture, épaisseur de garniture, ABS par roue.
+
+### Comment tester l'étape 1 et 2 (à vous de jouer)
+1. **Voie** : vue arrière et trois-quarts (`C`) : les 4 roues doivent remplir les ailes ; `X` pour la vue mécanique.
+2. **Freinage normal** : roulez à ~100 km/h, freinez à fond avec ABS (`B` pour le couper) : sans ABS les roues se bloquent (fumée absente pour l'instant, glissement lisible en `G`), avec ABS la voiture s'arrête plus court et `ABS ACTIF` s'affiche.
+3. **Servofrein** : coupez le moteur (`I`) en roulant et freinez : pédale dure, pression de moitié ; plusieurs appuis vident encore la réserve (`G` : « vide servo »).
+4. **Fading** : enchaînez 4–5 freinages de 200 à 20 km/h : les disques rougissent (> 400 °C), le message « fading » apparaît et la décélération chute.
+5. **Répartition** : `]` vers l'avant = survirage au freinage réduit mais blocage avant ; `[` vers l'arrière = l'arrière bloque en premier (la voiture se met en travers).
+6. **Frein à main** : Espace bloque les roues arrière (drift) ; les disques arrière chauffent.
+
 ## Session 2 — retour des essais (publié sur GitHub Pages)
 - **Retour** : physique, moteur, transmission, suspensions **conservés tels quels**. Visuel insuffisant : voiture « bloc » vue de dos, arrière plat, roues à peine visibles, environnement vide.
 - **Fait** : pipeline d'intégration d'un modèle GLB (chargeur, recalage sur les essieux physiques, masquage des roues du modèle, repeinture, vitres, volant animé, crédit CC BY affiché, `npm run inspect-glb`, cahier des charges `docs/MODELS.md`). **Aucun fichier de physique modifié.** Sans modèle déposé, le jeu se comporte exactement comme avant.

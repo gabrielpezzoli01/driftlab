@@ -52,7 +52,8 @@ export interface TireSpec {
   radius: number; // rayon à vide (m)
   width: number; // m
   aspect: number; // % (flanc)
-  rimDiameter: number; // pouces
+  rimDiameter: number; // pouces (diamètre nominal)
+  rimWidth: number; // m (largeur de jante)
   mu0: number; // adhérence pic à Fz0
   fz0: number; // charge de référence (N)
   loadSensitivity: number; // perte relative de μ pour +100 % de charge
@@ -66,10 +67,34 @@ export interface TireSpec {
   unsprungMass: number; // kg par coin
 }
 
+/** Frein d'une roue : disque ventilé + étrier à pistons hydrauliques. */
 export interface BrakeSpec {
-  maxTorque: number; // N·m par roue à pleine pression
-  discRadius: number; // m (rayon extérieur)
-  thermalMass: number; // J/K
+  discRadius: number; // m, rayon extérieur du disque
+  padEffRadius: number; // m, rayon effectif de la garniture (centre de pression)
+  pistonArea: number; // m², surface de pistons de CHAQUE côté du disque (force de serrage = pression × surface)
+  padArea: number; // m²
+  padThickness: number; // m, garniture neuve
+  discThermalMass: number; // J/K (masse du disque × chaleur massique)
+  padThermalMass: number; // J/K, pour l'ensemble des garnitures de la roue
+  coolingArea: number; // m², surface d'échange du disque (faces + ailettes)
+}
+
+/** Circuit hydraulique, servofrein et frein à main. */
+export interface BrakeSystemSpec {
+  masterBore: number; // m, alésage du maître-cylindre (un par circuit)
+  pedalRatio: number; // démultiplication de la pédale
+  maxPedalForce: number; // N, effort maximal du conducteur
+  boosterGain: number; // surcroît d'assistance avec le vide plein (pression = effort × rapport × (1 + gain × vide))
+  boosterVacuumVolume: number; // nombre d'appuis pleins que l'accumulateur de vide fournit moteur coupé
+  biasFront: number; // 0..1, répartition par palonnier (0,5 = pressions égales)
+  lineLagApply: number; // s, constante de temps (compliance des flexibles, inertie du fluide)
+  lineLagRelease: number; // s
+  handbrake: { maxTorque: number }; // N·m par roue arrière à la tension maximale du câble
+  absDefault: boolean;
+  absSlipRelease: number; // glissement au-delà duquel l'ABS relâche
+  absSlipApply: number; // en dessous, il ré-applique
+  absReleaseRate: number; // Pa/s, vitesse de baisse de pression par l'électrovanne d'échappement
+  absApplyRate: number; // Pa/s, vitesse de remontée (admission, plus lente)
 }
 
 export interface AxleSpec {
@@ -116,7 +141,8 @@ export interface CarSpec {
   rear: AxleSpec;
   sus: SusHardpoints;
   steering: { maxAngle: number; ackermann: number };
-  brakeBias: number; // fraction avant
-  handbrakeTorque: number; // N·m par roue arrière
+  brakeSystem: BrakeSystemSpec;
+  /** Enveloppe de collision du châssis dans le repère CG (m). */
+  hull: { front: number; rear: number; halfWidth: number };
   aero: { cdA: number; clA: number; rho: number };
 }

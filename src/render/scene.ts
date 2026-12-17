@@ -3,6 +3,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { PhysicsWorld, Prop } from '../sim/world';
 import { groundTexture } from './materials';
 
+const SHADOW_HALF = 11;
 export const SUN_DIR = new THREE.Vector3(Math.cos(0.66) * Math.cos(2.4), Math.sin(0.66), Math.cos(0.66) * Math.sin(2.4)).normalize();
 
 /** Scène du monde : ciel, lumière, éclairage d'environnement, sol quadrillé immense, obstacles. */
@@ -67,14 +68,15 @@ export class GameScene {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
     const sc = this.sun.shadow.camera;
-    sc.left = -16;
-    sc.right = 16;
-    sc.top = 16;
-    sc.bottom = -16;
+    sc.left = -SHADOW_HALF;
+    sc.right = SHADOW_HALF;
+    sc.top = SHADOW_HALF;
+    sc.bottom = -SHADOW_HALF;
     sc.near = 1;
     sc.far = 140;
-    this.sun.shadow.bias = -0.0002;
-    this.sun.shadow.normalBias = 0.025;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.012;
+    this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x6b6e72, 0.35));
 
@@ -153,10 +155,19 @@ export class GameScene {
     }
   }
 
-  /** Recentre le volume d'ombre sur la voiture. */
+  /**
+   * Recentre le volume d'ombre sur la voiture. La cible est calée sur la grille de texels de la carte d'ombre (dans le repère de la
+   * lumière) : sans cela l'ombre « nage » et se décale d'une image à l'autre.
+   */
   followSun(target: THREE.Vector3): void {
-    this.sun.target.position.copy(target);
-    this.sun.position.copy(target).addScaledVector(SUN_DIR, 70);
+    const texel = (2 * SHADOW_HALF) / this.sun.shadow.mapSize.x;
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize();
+    const up = new THREE.Vector3().crossVectors(SUN_DIR, right).normalize();
+    const tr = target.dot(right);
+    const tu = target.dot(up);
+    const snapped = target.clone().addScaledVector(right, Math.round(tr / texel) * texel - tr).addScaledVector(up, Math.round(tu / texel) * texel - tu);
+    this.sun.target.position.copy(snapped);
+    this.sun.position.copy(snapped).addScaledVector(SUN_DIR, 70);
     this.sun.target.updateMatrixWorld();
   }
 }

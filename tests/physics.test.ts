@@ -81,7 +81,7 @@ describe('boîte et pont', () => {
   it('rapports issus des dents', () => {
     expect(gb.forward[0]).toBeCloseTo(43 / 12, 6);
     expect(gb.forward[5]).toBeCloseTo(24 / 31, 6);
-    expect(gb.finalRatio).toBeCloseTo(43 / 11, 6);
+    expect(gb.finalRatio).toBeCloseTo(51 / 11, 6);
     expect(gb.reverseRatio).toBeLessThan(0);
   });
   it('vitesse atteignable au limiteur en 6e (rapport seul, sans aérodynamique) : 270-330 km/h', () => {

@@ -35,9 +35,10 @@ export function buildTireGeometry(t: TireSpec, seg = 576, prof = 76): THREE.Buff
   const rr = (t.rimDiameter * 0.0254) / 2;
   const R = t.radius;
   const H = R - rr;
+  const kz = t.rimWidth / 0.2; // la section d'origine est dessinée pour une jante de 0,2 m
   const left: [number, number][] = [
-    [-0.097, rr + 0.003],
-    [-0.106, rr + 0.014],
+    [-0.097 * kz, rr + 0.003],
+    [-0.106 * kz, rr + 0.014],
     [-Wh * 0.985, rr + H * 0.3],
     [-Wh * 1.0, rr + H * 0.56],
     [-Wh * 0.965, rr + H * 0.84],
@@ -113,8 +114,10 @@ export interface RimParts {
   hardware: THREE.BufferGeometry;
 }
 
-export function buildRim(rimDiameterInch: number): RimParts {
+export function buildRim(rimDiameterInch: number, rimWidth = 0.2): RimParts {
   const rr = (rimDiameterInch * 0.0254) / 2;
+  const hw = rimWidth / 2;
+  const kz = hw / 0.1;
   // fût : lèvres, portées de talon, drop-center (coupe fermée d'épaisseur 4 mm, révolution autour de Z)
   const outer: [number, number][] = [
     [rr + 0.005, -0.1],
@@ -132,7 +135,8 @@ export function buildRim(rimDiameterInch: number): RimParts {
     [rr + 0.0126, 0.098],
     [rr + 0.005, 0.1],
   ];
-  const loop = [...outer, ...outer.slice().reverse().map(([r, z]) => [r - 0.004, z] as [number, number])];
+  const scaled = outer.map(([r, z]) => [r, z * kz] as [number, number]);
+  const loop = [...scaled, ...scaled.slice().reverse().map(([r, z]) => [r - 0.004, z] as [number, number])];
   const barrel = new THREE.LatheGeometry(loop.map(([r, z]) => new THREE.Vector2(r, z)), 96);
   barrel.rotateX(Math.PI / 2); // axe Y -> axe Z
 
@@ -162,21 +166,21 @@ export function buildRim(rimDiameterInch: number): RimParts {
   for (let i = 0; i < p.count; i++) {
     const r = Math.hypot(p.getX(i), p.getY(i));
     const t = Math.min(Math.max((r - 0.04) / 0.17, 0), 1);
-    p.setZ(i, p.getZ(i) + 0.033 + 0.05 * t * t);
+    p.setZ(i, p.getZ(i) + 0.033 + (hw - 0.015 - 0.033) * t * t);
   }
   spokes.computeVertexNormals();
   setUV(spokes, 2);
 
   // visserie : écrous hexagonaux sur un PCD de 114,3 mm, cache-moyeu, valve
-  const hw: THREE.BufferGeometry[] = [];
+  const hwList: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 5; k++) {
     const a = (k * TAU) / 5 + Math.PI / 2;
-    hw.push(along(new THREE.CylinderGeometry(0.0105, 0.0105, 0.017, 6), 'z').translate(Math.cos(a) * 0.05715, Math.sin(a) * 0.05715, 0.059));
-    hw.push(along(new THREE.CylinderGeometry(0.0045, 0.0045, 0.019, 10), 'z').translate(Math.cos(a) * 0.05715, Math.sin(a) * 0.05715, 0.0585));
+    hwList.push(along(new THREE.CylinderGeometry(0.0105, 0.0105, 0.017, 6), 'z').translate(Math.cos(a) * 0.05715, Math.sin(a) * 0.05715, 0.059));
+    hwList.push(along(new THREE.CylinderGeometry(0.0045, 0.0045, 0.019, 10), 'z').translate(Math.cos(a) * 0.05715, Math.sin(a) * 0.05715, 0.0585));
   }
-  hw.push(along(new THREE.CylinderGeometry(0.03, 0.034, 0.012, 32), 'z').translate(0, 0, 0.049));
-  hw.push(along(new THREE.CylinderGeometry(0.0035, 0.0035, 0.03, 8), 'z').translate(0, rr - 0.012, 0.075));
-  const hardware = merge(hw);
+  hwList.push(along(new THREE.CylinderGeometry(0.03, 0.034, 0.012, 32), 'z').translate(0, 0, 0.049));
+  hwList.push(along(new THREE.CylinderGeometry(0.0035, 0.0035, 0.03, 8), 'z').translate(0, rr - 0.012, hw * 0.75));
+  const hardware = merge(hwList);
   return { barrel: setUV(barrel, 2), spokes, hardware: setUV(hardware, 6) };
 }
 
@@ -186,9 +190,15 @@ export interface BrakeParts {
   hub: THREE.BufferGeometry;
   /** Fixes (portés par le pivot de fusée). */
   caliperBody: THREE.BufferGeometry;
-  pads: THREE.BufferGeometry;
+  /** Garniture intérieure (côté châssis) et extérieure, dessinées contre leur face de contact (z = 0 ; épaisseur 4 mm). */
+  padIn: THREE.BufferGeometry;
+  padOut: THREE.BufferGeometry;
   caliperHardware: THREE.BufferGeometry;
 }
+
+/** Cotes z (repère de roue) des faces extérieures des deux plateaux du disque : là où les garnitures viennent se plaquer. */
+export const DISC_FACE_IN = -0.026;
+export const DISC_FACE_OUT = 0.002;
 
 function sector(r0: number, r1: number, half: number, z0: number, z1: number, bevel = 0.003): THREE.BufferGeometry {
   const n = 10;
@@ -200,7 +210,9 @@ function sector(r0: number, r1: number, half: number, z0: number, z1: number, be
   return g;
 }
 
-export function buildBrake(discRadius: number): BrakeParts {
+export function buildBrake(discRadiusWanted: number): BrakeParts {
+  const discRadius = 0.165; // dessiné à 330 mm puis mis à l'échelle dans le plan du disque
+  const k = discRadiusWanted / discRadius;
   const zc = -0.012;
   const ri = 0.098;
   const plate = (z0: number, z1: number): THREE.BufferGeometry => {
@@ -261,8 +273,10 @@ export function buildBrake(discRadius: number): BrakeParts {
     sector(0.172, 0.19, 0.5, -0.062, 0.036),
   ]);
   body.rotateZ(centerAng);
-  const pads = merge([sector(0.118, 0.166, 0.44, -0.03, -0.0265, 0.0005), sector(0.118, 0.166, 0.44, 0.0025, 0.006, 0.0005)]);
-  pads.rotateZ(centerAng);
+  const padIn = sector(0.118, 0.166, 0.44, -0.004, 0, 0.0005);
+  padIn.rotateZ(centerAng);
+  const padOut = sector(0.118, 0.166, 0.44, 0, 0.004, 0.0005);
+  padOut.rotateZ(centerAng);
   const hw: THREE.BufferGeometry[] = [];
   for (const da of [-0.3, 0.3]) {
     for (const rad of [0.142, 0.163]) {
@@ -278,5 +292,7 @@ export function buildBrake(discRadius: number): BrakeParts {
     const a = centerAng + da;
     hw.push(along(new THREE.CylinderGeometry(0.008, 0.008, 0.02, 6), 'z').translate(Math.cos(a) * 0.15, Math.sin(a) * 0.15, -0.068));
   }
-  return { disc: setUV(disc, 3), hub: setUV(hub, 4), caliperBody: setUV(body, 3), pads: setUV(pads, 3), caliperHardware: setUV(merge(hw), 6) };
+  const hwGeo = merge(hw);
+  for (const g of [disc, body, padIn, padOut, hwGeo]) g.scale(k, k, 1);
+  return { disc: setUV(disc, 3), hub: setUV(hub, 4), caliperBody: setUV(body, 3), padIn: setUV(padIn, 3), padOut: setUV(padOut, 3), caliperHardware: setUV(hwGeo, 6) };
 }

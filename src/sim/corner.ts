@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import type { AxleSpec, SusHardpoints } from '../vehicles/types';
-import { GRAVITY, TAU, clamp, smoothstep, wrap } from './math';
+import { GRAVITY, TAU, clamp, wrap } from './math';
 import { SuspensionGeometry, makePose } from './suspensionGeometry';
 import { relaxationFactor, tireForces } from './tire';
 
@@ -81,7 +81,9 @@ export class Corner {
   steer = 0;
   kf = 0;
   sf = 0;
-  temp = 60;
+  /** Température du disque (°C), mise à jour par le système de freinage. */
+  temp = 20;
+  /** Couple de freinage maximal disponible (N·m), fourni par le système de freinage. */
   brakeCmd = 0;
   readonly pose = makePose();
 
@@ -119,11 +121,6 @@ export class Corner {
     this.cReb = cfg.axle.damperRebound / (mr0 * mr0);
     this.preload = cfg.staticLoad / mr0;
     this.geom.poseAt(0, this.pose);
-  }
-
-  /** Efficacité de freinage selon la température du disque (fading). */
-  get brakeFade(): number {
-    return 1 - 0.45 * smoothstep(450, 800, this.temp);
   }
 
   /** Force verticale du ressort/amortisseur sur la roue à débattement z (vitesse nulle, barre anti-roulis neutre), sans changer l'état. */
@@ -272,14 +269,10 @@ export class Corner {
     }
   }
 
-  /** Applique la nouvelle vitesse de roue (issue de la chaîne cinématique) et met à jour l'angle et la thermique du frein. */
-  commitSpin(dt: number, omegaNew: number, speed: number): void {
+  /** Applique la nouvelle vitesse de roue (issue de la chaîne cinématique) et met à jour l'angle de rotation. */
+  commitSpin(_dt: number, omegaNew: number): void {
     this.omega = omegaNew;
-    this.spin = wrap(this.spin + omegaNew * dt, TAU);
-    const power = Math.abs(this.brakeSigned * omegaNew);
-    const cooling = (12 + 1.6 * speed) * (this.temp - 25);
-    this.temp += ((power - cooling) * dt) / this.axle.brake.thermalMass;
-    if (this.temp < 25) this.temp = 25;
+    this.spin = wrap(this.spin + omegaNew * _dt, TAU);
   }
 
   reset(): void {
@@ -289,7 +282,7 @@ export class Corner {
     this.steer = 0;
     this.kf = 0;
     this.sf = 0;
-    this.temp = 60;
+    this.temp = 20;
     this.brakeCmd = 0;
   }
 }

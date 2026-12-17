@@ -12,5 +12,18 @@
     "author": "vinish.dev",
     "source": "https://vinish.dev/free-3d-models/",
     "license": "CC BY 4.0"
+  },
+  "hideMaterials": [
+    "Spring",
+    "Damper",
+    "Pad",
+    "Caliper_Yellow",
+    "Steel",
+    "Bolt",
+    "Cast",
+    "Chassis"
+  ],
+  "materialOverrides": {
+    "Carbon": "carbon"
   }
 }

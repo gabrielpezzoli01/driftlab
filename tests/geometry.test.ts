@@ -45,25 +45,26 @@ describe('pneu', () => {
 
 describe('roue complète', () => {
   it('jante : le fût s\'insère dans le pneu, les rayons ne dépassent pas la portée de talon', () => {
-    const r = buildRim(17);
+    const rimR = (car.front.tire.rimDiameter * 0.0254) / 2;
+    const r = buildRim(car.front.tire.rimDiameter, car.front.tire.rimWidth);
     const barrel = geometryStats(r.barrel);
     expect(barrel.finite).toBe(true);
-    expect(barrel.box.max.x).toBeCloseTo(0.2159 + 0.0126, 2);
-    expect(barrel.box.max.z).toBeCloseTo(0.1, 2);
+    expect(barrel.box.max.x).toBeCloseTo(rimR + 0.0126, 3);
+    expect(barrel.box.max.z).toBeCloseTo(car.front.tire.rimWidth / 2, 3);
     const sp = geometryStats(r.spokes);
     expect(sp.finite).toBe(true);
     const pos = r.spokes.getAttribute('position');
     let rmax = 0;
     for (let i = 0; i < pos.count; i++) rmax = Math.max(rmax, Math.hypot(pos.getX(i), pos.getY(i)));
-    expect(rmax).toBeLessThan(0.2159); // reste à l'intérieur de la portée de talon
-    expect(rmax).toBeGreaterThan(0.205);
+    expect(rmax).toBeLessThan(rimR); // reste à l'intérieur de la portée de talon
+    expect(rmax).toBeGreaterThan(rimR - 0.012);
     expect(sp.box.min.z).toBeGreaterThan(0.0);
   });
-  it('frein : disque de 330 mm, étrier à cheval sur le disque', () => {
+  it('frein : disque au rayon de la fiche, étrier à cheval sur le disque', () => {
     const b = buildBrake(car.front.brake.discRadius);
     const d = geometryStats(b.disc);
     expect(d.finite).toBe(true);
-    expect(d.box.max.x).toBeCloseTo(0.165, 2);
+    expect(d.box.max.x).toBeCloseTo(car.front.brake.discRadius, 3);
     const c = geometryStats(b.caliperBody);
     expect(c.finite).toBe(true);
     expect(c.box.min.z).toBeLessThan(-0.03);
@@ -130,8 +131,9 @@ describe('groupe motopropulseur (pièces)', () => {
     const d = buildDifferential(car.gearbox.finalDrive);
     for (const g of Object.values(d)) expect(geometryStats(g).finite).toBe(true);
     const ring = geometryStats(d.ringCarrier);
-    expect(ring.box.max.x).toBeGreaterThan(0.09);
-    expect(ring.box.max.x).toBeLessThan(0.11);
+    const ringTip = (car.gearbox.finalDrive[1] * 0.0044) / 2 + 0.0044; // rayon de tête de la couronne
+    expect(ring.box.max.x).toBeCloseTo(ringTip, 3);
+    expect(ring.box.max.x).toBeLessThan(0.125); // reste dans le carter
     const p = buildPropshaft();
     expect(size(p.tube).x).toBeCloseTo(1, 2);
   });

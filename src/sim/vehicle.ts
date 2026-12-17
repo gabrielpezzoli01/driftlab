@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion, Vector3 } from 'three';
 import type { CarSpec } from '../vehicles/types';
 import { AutoTransmission } from './autoTransmission';
+import { BrakeSystem } from './brakes';
 import { Corner, type Accumulator, type ChassisState } from './corner';
 import { Clutch, Gearbox, solveDriveline } from './drivetrain';
 import { Engine } from './engine';
@@ -39,6 +40,7 @@ export class Vehicle {
   readonly clutch: Clutch;
   readonly gearbox: Gearbox;
   readonly auto = new AutoTransmission();
+  readonly brakes: BrakeSystem;
   readonly sprungMass: number;
 
   assisted = true; // boîte et embrayage automatiques
@@ -59,6 +61,9 @@ export class Vehicle {
 
   // état conducteur / commandes effectives
   speed = 0; // m/s le long de l'axe avant
+  private prevSpeed = 0;
+  /** Décélération longitudinale filtrée (m/s², > 0 en freinant), mesurée sur le châssis comme le ferait l'accéléromètre de l'ABS. */
+  longDecel = 0;
   throttleEff = 0;
   brakeEff = 0;
   steerAngle = 0;
@@ -98,9 +103,10 @@ export class Vehicle {
     this.clutch = new Clutch(spec.clutch);
     this.gearbox = new Gearbox(spec.gearbox);
     this.gearAngles = new Array(this.gearbox.gearCount).fill(0);
+    this.brakes = new BrakeSystem(spec.brakeSystem, spec.front.brake, spec.rear.brake);
 
     // châssis : masse et inertie imposées, colliders sans densité ; l'origine du corps est le centre de gravité
-    const half = spec.width / 2 - 0.02;
+    const hw = spec.hull.halfWidth;
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(0, 0.62, 0)
       .setCanSleep(false)
@@ -118,8 +124,9 @@ export class Vehicle {
         RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setDensity(0).setFriction(0.6).setRestitution(0.05),
         this.body,
       );
-    hull(2.2, 0.27, half, -0.22, -0.11, 0); // caisse basse
-    hull(0.95, 0.3, half - 0.16, -0.45, 0.46, 0); // habitacle
+    const hl = (spec.hull.front + spec.hull.rear) / 2;
+    hull(hl, 0.27, hw, (spec.hull.front - spec.hull.rear) / 2, -0.11, 0); // caisse basse (tout le gabarit du modèle)
+    hull(0.95, 0.3, hw - 0.2, -0.45, 0.46, 0); // habitacle
     this.body.recomputeMassPropertiesFromColliders(); // Rapier ne l'actualise sinon qu'au premier pas du monde
     this.readChassis();
   }
@@ -157,6 +164,7 @@ export class Vehicle {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.corners.forEach((c) => c.reset());
+    this.brakes.reset();
     this.engine.reset();
     if (wasRunning) {
       this.engine.ignition = true;
@@ -177,6 +185,9 @@ export class Vehicle {
     const e = this.engine;
     const spec = this.spec;
     this.speed = ch.vel.dot(ch.fwd);
+    const aLong = (this.speed - this.prevSpeed) / dt;
+    this.prevSpeed = this.speed;
+    this.longDecel += (-Math.sign(this.speed || 1) * aLong - this.longDecel) * (1 - Math.exp(-dt / 0.04));
 
     // ---- contact / démarreur ----
     if (inp.toggleIgnition) {
@@ -248,8 +259,9 @@ export class Vehicle {
 
     // ---- freins ----
     const [fl, fr, rl, rr] = this.corners;
-    for (const c of [fl, fr]) c.brakeCmd = brake * spec.front.brake.maxTorque * c.brakeFade;
-    for (const c of [rl, rr]) c.brakeCmd = (brake * spec.rear.brake.maxTorque * c.brakeFade) + inp.handbrake * spec.handbrakeTorque;
+    const wheelStates = this.corners.map((c) => ({ omega: c.omega, radius: c.reff }));
+    this.brakes.hydraulics(dt, { brake, handbrake: inp.handbrake, engineRunning: e.running, manifoldLoad: e.load, longDecel: this.longDecel }, wheelStates);
+    this.corners.forEach((c, i) => (c.brakeCmd = this.brakes.torque[i]));
 
     // ---- coins : contact, pneus, suspensions ----
     this.acc.force.set(0, 0, 0);
@@ -292,13 +304,16 @@ export class Vehicle {
     const speedMs = ch.vel.length();
     const wLold = rl.omega;
     const wRold = rr.omega;
-    rl.commitSpin(dt, wLold + out.dWL, speedMs);
-    rr.commitSpin(dt, wRold + out.dWR, speedMs);
+    rl.commitSpin(dt, wLold + out.dWL);
+    rr.commitSpin(dt, wRold + out.dWR);
     for (const c of [fl, fr]) {
       const dw = -c.resist0 / (c.axle.tire.wheelInertia / dt + c.kImpl);
-      c.commitSpin(dt, c.omega + dw, speedMs);
+      c.commitSpin(dt, c.omega + dw);
     }
     e.integrate(dt, out.clutchTorque);
+    // échauffement des freins : énergie réellement dissipée par le frottement de garniture
+    this.brakes.thermal(dt, this.corners.map((c) => ({ omega: c.omega, radius: c.reff })), this.corners.map((c) => c.brakeSigned), speedMs);
+    this.corners.forEach((c, i) => (c.temp = this.brakes.discT[i]));
 
     // réactions sur le châssis : couples d'essieu (entraînement - frein) et réaction du groupe moteur/boîte
     const tq = this.tmp;

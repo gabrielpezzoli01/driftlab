@@ -40,6 +40,13 @@ export interface CarModelManifest {
   wheelTokens?: string[];
   /** Noms supplémentaires à masquer (volant du modèle, moteur du modèle, essuie-glaces…). */
   hideTokens?: string[];
+  /**
+   * Matériaux du modèle à masquer (noms exacts, insensibles à la casse) : pièces mécaniques dessinées dans le modèle
+   * (ressorts, amortisseurs, étriers, bras…) qui feraient doublon avec la mécanique simulée du jeu.
+   */
+  hideMaterials?: string[];
+  /** Remplace un matériau du modèle (nom exact) par un matériau du jeu : "carbon" (carbone vernis), "paint" (peinture), "chrome", "trim" (plastique noir). */
+  materialOverrides?: Record<string, 'carbon' | 'paint' | 'chrome' | 'trim'>;
   /** Matériaux repeints par notre vernis (caisse). */
   paintTokens?: string[];
   glassTokens?: string[];
@@ -357,11 +364,15 @@ export function prepareModel(scene: THREE.Object3D, manifest: CarModelManifest, 
   const all = new Set<THREE.Material>();
   const exterior: THREE.Object3D[] = [];
   let hasInterior = false;
+  const hideMats = new Set((manifest.hideMaterials ?? []).map((n) => n.toLowerCase()));
+  const overrides = new Map(Object.entries(manifest.materialOverrides ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const swap = (m: THREE.Material): THREE.Material => {
     if (replaced.has(m)) return replaced.get(m)!;
     let out = m;
     const std = m as THREE.MeshStandardMaterial;
-    if (mats && nameMatches(m.name, glassTokens, [])) out = mats.glass;
+    const ov = overrides.get(m.name.toLowerCase());
+    if (mats && ov) out = ov === 'paint' ? mats.paint.clone() : ov === 'carbon' ? mats.carbon : ov === 'chrome' ? mats.chrome : mats.trim;
+    else if (mats && nameMatches(m.name, glassTokens, [])) out = mats.glass;
     else if (mats && manifest.paint !== 'model' && nameMatches(m.name, paintTokens, []) && !std.map) {
       const p = mats.paint.clone();
       if (manifest.paintColor) p.color.set(manifest.paintColor);
@@ -376,6 +387,10 @@ export function prepareModel(scene: THREE.Object3D, manifest: CarModelManifest, 
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mm = mesh.material;
+    if ((Array.isArray(mm) ? mm : [mm]).every((x) => hideMats.has(x.name.toLowerCase()))) {
+      mesh.visible = false; // pièce mécanique du modèle remplacée par la mécanique simulée
+      return;
+    }
     mesh.material = Array.isArray(mm) ? mm.map(swap) : swap(mm);
     (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => all.add(m));
     mesh.castShadow = true;

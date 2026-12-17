@@ -5,6 +5,7 @@ import { CameraRig } from './render/cameras';
 import { createMaterials } from './render/materials';
 import { exportAdjustments, loadCarModel, type FitTarget } from './render/carModel';
 import { GameScene } from './render/scene';
+import { ContactShadow } from './render/contactShadow';
 import { PHYSICS_DT, PhysicsWorld } from './sim/world';
 import { Vehicle, type DriveInputs } from './sim/vehicle';
 import { Hud } from './ui/hud';
@@ -25,6 +26,8 @@ async function boot(): Promise<void> {
     const mats = createMaterials(gs.renderer.capabilities.getMaxAnisotropy());
     const view = new CarView(vehicle, mats);
     gs.scene.add(view.root);
+    const contact = new ContactShadow();
+    gs.scene.add(contact.group);
 
     const hud = new Hud();
     // modèle 3D optionnel : déposé dans public/models/car (manifest.json + .glb), sinon la carrosserie procédurale reste en place
@@ -34,9 +37,9 @@ async function boot(): Promise<void> {
       wheelbase: sportCoupe.wheelbase,
       frontX: f.x,
       rearX: r.x,
-      wheelCenterY: -sportCoupe.cgHeight + sportCoupe.front.tire.radius,
+      wheelCenterY: -sportCoupe.cgHeight + (sportCoupe.front.tire.radius + sportCoupe.rear.tire.radius) / 2,
       trackHalf: (sportCoupe.front.trackHalf + sportCoupe.rear.trackHalf) / 2,
-      wheelRadius: sportCoupe.front.tire.radius,
+      wheelRadius: (sportCoupe.front.tire.radius + sportCoupe.rear.tire.radius) / 2,
       length: sportCoupe.length,
     };
     let modelRes = null as Awaited<ReturnType<typeof loadCarModel>>;
@@ -93,6 +96,8 @@ async function boot(): Promise<void> {
       if (ui.toggleSteerAssist) vehicle.steerAssist = !vehicle.steerAssist;
       if (ui.toggleDebug) hud.toggleDebug();
       if (ui.toggleHelp) hud.toggleHelp();
+      if (ui.toggleAbs) vehicle.brakes.absEnabled = !vehicle.brakes.absEnabled;
+      if (ui.biasDelta) vehicle.brakes.adjustBias(ui.biasDelta);
 
       acc += dt;
       let input: DriveInputs = drive;
@@ -113,6 +118,7 @@ async function boot(): Promise<void> {
       pos.lerpVectors(prevP, curP, alpha);
       quat.slerpQuaternions(prevQ, curQ, alpha);
       view.update(pos, quat);
+      contact.update(vehicle, pos, quat);
       gs.syncProps();
       gs.followSun(pos);
       eye.copy(view.eye).applyQuaternion(quat).add(pos);

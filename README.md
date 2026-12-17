@@ -24,6 +24,8 @@ npm run build      # production dans dist/
 | Manuel : embrayage | Maj (maintenir) |
 | Manuel : rapport | E / F (suivant / précédent) ou 1–6, N point mort, V marche arrière |
 | Direction assistée au clavier | H |
+| ABS marche / arrêt | B |
+| Répartition de freinage avant/arrière | `]` / `[` (ou pavé `+` / `-`) |
 | Caméra | C (poursuite, intérieur, inspection, libre) |
 | Carrosserie → fantôme → mécanique | X |
 | Télémétrie / aide | G / K |

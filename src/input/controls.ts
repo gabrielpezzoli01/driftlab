@@ -9,6 +9,9 @@ export interface UiEvents {
   toggleSteerAssist: boolean;
   toggleDebug: boolean;
   toggleHelp: boolean;
+  toggleAbs: boolean;
+  /** Variation de la répartition de freinage avant (palonnier) : + vers l'avant, - vers l'arrière. */
+  biasDelta: number;
 }
 
 /** Clavier AZERTY et QWERTY (ZQSD / WASD + flèches). Les valeurs sont lissées comme une pédale réelle, pas binaires. */
@@ -105,6 +108,8 @@ export class Controls {
         toggleSteerAssist: this.edge('h'),
         toggleDebug: this.edge('g'),
         toggleHelp: this.edge('k'),
+        toggleAbs: this.edge('b'),
+        biasDelta: (this.edge('BracketRight', 'NumpadAdd') ? 0.01 : 0) - (this.edge('BracketLeft', 'NumpadSubtract') ? 0.01 : 0),
       } as UiEvents,
     };
     this.pressed = new Set();
