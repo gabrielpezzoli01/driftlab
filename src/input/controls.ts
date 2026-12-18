@@ -27,7 +27,7 @@ export class Controls {
   suppress = false;
 
   constructor(target: Window = window) {
-    const block = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab', 'pageup', 'pagedown']);
+    const block = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab', 'pageup', 'pagedown', 'backspace']);
     target.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (block.has(k)) e.preventDefault();
@@ -99,6 +99,10 @@ export class Controls {
         shiftDown: this.edge('f', 'pagedown'),
         gearTarget,
         toggleIgnition: this.edge('i'),
+        refuel: drive && this.any('p'),
+        puncture: drive && this.edge('l'),
+        ignite: drive && this.edge('o'),
+        explode: drive && this.edge('backspace'),
       } as DriveInputs,
       ui: {
         reset: this.edge('r'),

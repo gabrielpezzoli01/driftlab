@@ -91,6 +91,24 @@ export class Cluster {
     c.fillText(v.assisted ? 'AUTO' : 'MANUEL', 512, 275);
     c.fillStyle = v.engine.running ? '#7dffb1' : '#ff6b5e';
     c.fillText(v.engine.running ? 'MOTEUR' : 'COUPE', 512, 315);
+    // jauge d'essence : niveau réel du réservoir
+    const fu = v.fuel;
+    const frac = Math.min(Math.max(fu.volumeL / fu.spec.capacityL, 0), 1);
+    c.fillStyle = '#1b1f26';
+    c.fillRect(402, 398, 220, 16);
+    c.fillStyle = fu.volumeL < fu.spec.lowFuelL ? '#ff3b30' : '#ffb020';
+    c.fillRect(402, 398, 220 * frac, 16);
+    c.fillStyle = '#9aa4b2';
+    c.font = 'bold 18px Arial';
+    c.textAlign = 'left';
+    c.fillText('E', 402, 392);
+    c.textAlign = 'right';
+    c.fillText('F', 622, 392);
+    c.textAlign = 'center';
+    if (fu.volumeL < fu.spec.lowFuelL) {
+      c.fillStyle = Math.floor(Date.now() / 400) % 2 ? '#ff3b30' : '#7a1a14';
+      c.fillText('RÉSERVE', 512, 392);
+    }
     if (v.engine.fuelCut) {
       c.fillStyle = '#ff3b30';
       c.fillText('LIMITEUR', 512, 355);

@@ -114,6 +114,12 @@ export class Engine {
   private idleI = 0;
   netTorque = 0;
   gasMean = 0;
+  /** Couple indiqué moyen de la combustion ce pas (N·m, hors pertes) : sert à calculer le débit de carburant. */
+  indicatedMean = 0;
+  /** Pompe à vide (réservoir) : plus d'essence = plus de combustion, le moteur ralentit puis cale. */
+  fuelStarved = false;
+  /** Moteur détruit (incendie, explosion) : ne démarre plus. */
+  dead = false;
 
   constructor(spec: EngineSpec) {
     this.spec = spec;
@@ -188,8 +194,8 @@ export class Engine {
     const s = this.spec;
     const rpm = this.rpm;
 
-    if (!this.ignition) this.running = false;
-    if (this.ignition && this.starter && !this.running && rpm > 250) this.running = true;
+    if (!this.ignition || this.dead) this.running = false;
+    if (this.ignition && this.starter && !this.running && rpm > 250 && !this.dead && !this.fuelStarved) this.running = true;
     if (this.running && rpm < s.stallRpm) this.running = false;
 
     if (rpm > s.limiterRpm) this.fuelCut = true;
@@ -210,7 +216,8 @@ export class Engine {
     this.load += (loadTarget - this.load) * (1 - Math.exp(-dt / 0.05)); // remplissage du collecteur
 
     const dpsi = this.omega * dt;
-    const firing = this.running && !this.fuelCut;
+    const firing = this.running && !this.fuelCut && !this.fuelStarved;
+    this.indicatedMean = firing ? this.indicatedWot(rpm) * this.load : 0;
     let gas: number;
     if (firing) {
       gas = this.windowedTorque(dpsi, this.gain(rpm), this.load, true);
@@ -246,6 +253,9 @@ export class Engine {
     this.idleI = 0;
     this.idleOpen = 0;
     this.fuelCut = false;
+    this.fuelStarved = false;
+    this.dead = false;
+    this.indicatedMean = 0;
   }
 
   snapshot(): EngineSnapshot {

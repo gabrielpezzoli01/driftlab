@@ -1,5 +1,7 @@
 // Description purement "données" d'un véhicule : tout ce qui est physique est ici, rien n'est codé en dur dans le simulateur.
 
+import type { FuelSpec } from '../sim/fuel';
+
 export interface EngineSpec {
   cylinders: number;
   bore: number; // m
@@ -142,6 +144,7 @@ export interface CarSpec {
   sus: SusHardpoints;
   steering: { maxAngle: number; ackermann: number };
   brakeSystem: BrakeSystemSpec;
+  fuel: FuelSpec;
   /** Enveloppe de collision du châssis dans le repère CG (m). */
   hull: { front: number; rear: number; halfWidth: number };
   aero: { cdA: number; clA: number; rho: number };

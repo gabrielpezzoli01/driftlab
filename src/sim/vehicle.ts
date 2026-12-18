@@ -3,6 +3,8 @@ import { Quaternion, Vector3 } from 'three';
 import type { CarSpec } from '../vehicles/types';
 import { AutoTransmission } from './autoTransmission';
 import { BrakeSystem } from './brakes';
+import { DamageState } from './damage';
+import { FuelSystem, type FuelEvent } from './fuel';
 import { Corner, type Accumulator, type ChassisState } from './corner';
 import { Clutch, Gearbox, solveDriveline } from './drivetrain';
 import { Engine } from './engine';
@@ -19,6 +21,10 @@ export interface DriveInputs {
   shiftDown: boolean;
   gearTarget: number | null; // -1 = R, 0 = N, 1..6
   toggleIgnition: boolean;
+  refuel?: boolean; // pistolet de la pompe, maintenu
+  puncture?: boolean; // perce le réservoir (test)
+  ignite?: boolean; // étincelle (test)
+  explode?: boolean; // déclenche l'explosion du réservoir (test)
 }
 
 /** Braquage des roues avant avec géométrie d'Ackermann partielle. delta > 0 = virage à gauche. Retourne [gauche, droite]. */
@@ -41,6 +47,8 @@ export class Vehicle {
   readonly gearbox: Gearbox;
   readonly auto = new AutoTransmission();
   readonly brakes: BrakeSystem;
+  readonly fuel: FuelSystem;
+  readonly damage = new DamageState();
   readonly sprungMass: number;
 
   assisted = true; // boîte et embrayage automatiques
@@ -76,6 +84,19 @@ export class Vehicle {
   spiderAngle = 0;
   inputOmega = 0;
   clutchTorque = 0;
+  // carburant / chocs / feu
+  exhaustTemp = 20;
+  private readonly prevVel = new Vector3();
+  private readonly accWorld = new Vector3();
+  private readonly accFilt = new Vector3();
+  private readonly tmpV = new Vector3();
+  private readonly gApp = new Vector3();
+  private readonly invQuat = new Quaternion();
+  private impactImpulse = 0; // N·s, fenêtre glissante de 0,15 s
+  impactDeltaV = 0;
+  private lastMass = 0;
+  /** Événements (fuite, allumage, explosion…) à destination du rendu et de l'interface. */
+  readonly events: FuelEvent[] = [];
 
   constructor(spec: CarSpec, physics: PhysicsWorld) {
     this.spec = spec;
@@ -104,6 +125,7 @@ export class Vehicle {
     this.gearbox = new Gearbox(spec.gearbox);
     this.gearAngles = new Array(this.gearbox.gearCount).fill(0);
     this.brakes = new BrakeSystem(spec.brakeSystem, spec.front.brake, spec.rear.brake);
+    this.fuel = new FuelSystem(spec.fuel);
 
     // châssis : masse et inertie imposées, colliders sans densité ; l'origine du corps est le centre de gravité
     const hw = spec.hull.halfWidth;
@@ -119,11 +141,14 @@ export class Vehicle {
       );
     this.body = physics.world.createRigidBody(desc);
     physics.setExcluded(this.body);
-    const hull = (hx: number, hy: number, hz: number, x: number, y: number, z: number) =>
-      physics.world.createCollider(
+    const hull = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => {
+      const c = physics.world.createCollider(
         RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setDensity(0).setFriction(0.6).setRestitution(0.05),
         this.body,
       );
+      physics.registerChassisCollider(c);
+      return c;
+    };
     const hl = (spec.hull.front + spec.hull.rear) / 2;
     hull(hl, 0.27, hw, (spec.hull.front - spec.hull.rear) / 2, -0.11, 0); // caisse basse (tout le gabarit du modèle)
     hull(0.95, 0.3, hw - 0.2, -0.45, 0.46, 0); // habitacle
@@ -165,6 +190,12 @@ export class Vehicle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.corners.forEach((c) => c.reset());
     this.brakes.reset();
+    this.fuel.reset();
+    this.damage.reset();
+    this.exhaustTemp = 20;
+    this.impactImpulse = 0;
+    this.lastMass = 0; // force la remise à jour de la masse au prochain pas
+    this.events.length = 0;
     this.engine.reset();
     if (wasRunning) {
       this.engine.ignition = true;
@@ -176,6 +207,21 @@ export class Vehicle {
     this.auto.reset();
     this.steerAngle = 0;
     this.readChassis();
+  }
+
+  /** Souffle d'explosion sur la voiture elle-même : impulsion vers le haut et à l'opposé du réservoir, avec un moment. */
+  private applyBlast(center: { x: number; y: number; z: number }, deltaV: number): void {
+    const p = this.body.translation();
+    const dir = new Vector3(p.x - center.x, p.y - center.y + 1.4, p.z - center.z).normalize();
+    const m = this.lastMass || this.sprungMass;
+    const J = dir.multiplyScalar(m * deltaV);
+    this.body.applyImpulse({ x: J.x, y: J.y, z: J.z }, true);
+    // le réservoir est derrière le centre de gravité : le souffle fait basculer la voiture (r × J)
+    const r = new Vector3(center.x - p.x, center.y - p.y, center.z - p.z);
+    const tq = r.cross(J).multiplyScalar(0.6);
+    this.body.applyTorqueImpulse({ x: tq.x, y: tq.y, z: tq.z }, true);
+    this.physics.addBlast(center, deltaV);
+    this.damage.onExplosion();
   }
 
   /** Avance la voiture d'un pas de physique. La simulation du monde (`physics.step()`) est appelée ensuite par l'appelant. */
@@ -204,6 +250,48 @@ export class Vehicle {
       this.starterTime += dt;
       if (this.starterTime > 6) e.starter = false;
     }
+
+    // ---- carburant, chocs, feu ----
+    if (this.lastMass === 0) {
+      this.prevVel.copy(ch.vel);
+      this.lastMass = this.sprungMass;
+    }
+    this.accWorld.copy(ch.vel).sub(this.prevVel).multiplyScalar(1 / dt);
+    this.prevVel.copy(ch.vel);
+    this.accFilt.lerp(this.accWorld, 1 - Math.exp(-dt / 0.03));
+    this.invQuat.copy(ch.quat).invert();
+    this.gApp.set(0, -GRAVITY, 0).sub(this.accFilt).applyQuaternion(this.invQuat); // gravité apparente dans le repère châssis
+    this.impactImpulse = this.impactImpulse * Math.exp(-dt / 0.15) + this.physics.impactForce * dt;
+    this.impactDeltaV = this.impactImpulse / this.lastMass;
+    const exhaustTarget = e.running ? 250 + 520 * e.load * clamp(e.rpm / 5000, 0.4, 1.2) : 20;
+    this.exhaustTemp += (exhaustTarget - this.exhaustTemp) * (1 - Math.exp(-dt / (exhaustTarget > this.exhaustTemp ? 20 : 60)));
+    const fctx = {
+      dt,
+      gApp: { x: this.gApp.x, y: this.gApp.y, z: this.gApp.z },
+      engine: { running: e.running, rpm: e.rpm, load: e.load, pedal: e.pedal, fuelCut: e.fuelCut, indicatedMean: e.indicatedMean },
+      pos: { x: ch.pos.x, y: ch.pos.y, z: ch.pos.z },
+      quat: ch.quat,
+      vel: { x: ch.vel.x, y: ch.vel.y, z: ch.vel.z },
+      exhaustTemp: this.exhaustTemp,
+      maxDiscTemp: Math.max(...this.brakes.discT),
+      impactDeltaV: this.impactDeltaV,
+      refuel: !!inp.refuel,
+      stationary: ch.vel.length() < 1.5,
+    };
+    if (inp.puncture) this.fuel.puncture();
+    if (inp.ignite) this.fuel.ignite('manuel');
+    if (inp.explode) this.fuel.explode(fctx);
+    this.fuel.update(fctx);
+    for (const ev of this.fuel.drainEvents()) {
+      this.events.push(ev);
+      if (ev.type === 'explosion') this.applyBlast(ev.center, ev.deltaV);
+    }
+    this.damage.update(dt, this.fuel.carFire);
+    e.fuelStarved = this.fuel.starved;
+    e.dead = this.damage.engineDead;
+    this.brakes.failFront = this.damage.frontLineFailed;
+    this.brakes.failRear = this.damage.rearLineFailed;
+    this.corners.forEach((c, i) => (c.gripScale = this.damage.gripScale(i)));
 
     // ---- pédales, boîte, embrayage ----
     let throttle = inp.throttle;
@@ -336,6 +424,16 @@ export class Vehicle {
     for (let k = 0; k < this.gearAngles.length; k++) {
       this.gearAngles[k] = wrap(this.gearAngles[k] + (wIn / this.gearbox.forward[k]) * dt, TAU);
     }
+
+    // ---- carburant : masse variable et couple dû au déport du carburant (réservoir derrière l'essieu, ballottement) ----
+    const mTot = this.sprungMass + this.fuel.massDelta;
+    if (Math.abs(mTot - this.lastMass) > 0.4) {
+      this.body.setAdditionalMassProperties(mTot, { x: 0, y: 0, z: 0 }, { x: spec.inertia.roll, y: spec.inertia.yaw, z: spec.inertia.pitch }, { x: 0, y: 0, z: 0, w: 1 }, true);
+      this.lastMass = mTot;
+    }
+    const gCh = this.tmpV.set(0, -GRAVITY, 0).applyQuaternion(this.invQuat);
+    const wt = this.fuel.weightTorque({ x: gCh.x, y: gCh.y, z: gCh.z });
+    this.acc.torque.add(this.tmpV.set(wt.x, wt.y, wt.z).applyQuaternion(ch.quat));
 
     // ---- application au châssis ----
     const F = this.acc.force;

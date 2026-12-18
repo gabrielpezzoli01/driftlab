@@ -152,5 +152,18 @@ export const sportCoupe: CarSpec = {
     absApplyRate: 4.0e7, // 400 bar/s
   },
   hull: { front: 2.2, rear: 2.4, halfWidth: 0.98 },
+  // Réservoir de 60 L en selle derrière l'essieu arrière : à plein il déporte ~2 % du poids vers l'arrière par rapport à la référence (30 L)
+  fuel: {
+    capacityL: 60,
+    initialL: 45,
+    referenceL: 30,
+    density: 0.745,
+    lhv: 43e6,
+    tank: { cx: -1.8, cy: -0.3, cz: 0, lx: 0.55, ly: 0.14, lz: 0.9 }, // 69 L géométriques : 13 % de volume d'expansion au plein de 60 L
+    pickup: { x: -0.12, z: 0 },
+    pickupMinDepth: 0.006,
+    lowFuelL: 7,
+    refuelRateLps: 0.9,
+  },
   aero: { cdA: 0.65, clA: 0.12, rho: 1.2 },
 };

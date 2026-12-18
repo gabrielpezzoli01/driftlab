@@ -25,6 +25,8 @@ npm run build      # production dans dist/
 | Manuel : rapport | E / F (suivant / précédent) ou 1–6, N point mort, V marche arrière |
 | Direction assistée au clavier | H |
 | ABS marche / arrêt | B |
+| Faire le plein (maintenir, à l'arrêt, moteur coupé) | P |
+| Essais : percer le réservoir / étincelle / explosion forcée | L / O / Retour arrière |
 | Répartition de freinage avant/arrière | `]` / `[` (ou pavé `+` / `-`) |
 | Caméra | C (poursuite, intérieur, inspection, libre) |
 | Carrosserie → fantôme → mécanique | X |

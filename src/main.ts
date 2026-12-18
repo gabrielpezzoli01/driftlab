@@ -6,6 +6,7 @@ import { createMaterials } from './render/materials';
 import { exportAdjustments, loadCarModel, type FitTarget } from './render/carModel';
 import { GameScene } from './render/scene';
 import { ContactShadow } from './render/contactShadow';
+import { FuelFx } from './render/fuelFx';
 import { PHYSICS_DT, PhysicsWorld } from './sim/world';
 import { Vehicle, type DriveInputs } from './sim/vehicle';
 import { Hud } from './ui/hud';
@@ -28,6 +29,8 @@ async function boot(): Promise<void> {
     gs.scene.add(view.root);
     const contact = new ContactShadow();
     gs.scene.add(contact.group);
+    const fx = new FuelFx(() => gs.renderer.domElement.height);
+    gs.scene.add(fx.group);
 
     const hud = new Hud();
     // modèle 3D optionnel : déposé dans public/models/car (manifest.json + .glb), sinon la carrosserie procédurale reste en place
@@ -86,7 +89,10 @@ async function boot(): Promise<void> {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
       const { drive, ui } = controls.update(dt, Math.abs(vehicle.speed));
-      if (ui.reset) vehicle.reset(0, 0, 0);
+      if (ui.reset) {
+        vehicle.reset(0, 0, 0);
+        fx.reset();
+      }
       if (ui.camera) rig.next();
       if (ui.bodyMode) {
         bodyMode = ((bodyMode + 1) % 4) as BodyMode;
@@ -109,7 +115,7 @@ async function boot(): Promise<void> {
         physics.step();
         readBody(curP, curQ);
         // les actions ponctuelles (changement de rapport, contact) ne sont appliquées qu'une fois
-        input = { ...input, shiftUp: false, shiftDown: false, gearTarget: null, toggleIgnition: false };
+        input = { ...input, shiftUp: false, shiftDown: false, gearTarget: null, toggleIgnition: false, puncture: false, ignite: false, explode: false };
         acc -= PHYSICS_DT;
         steps++;
       }
@@ -122,6 +128,12 @@ async function boot(): Promise<void> {
       gs.syncProps();
       gs.followSun(pos);
       eye.copy(view.eye).applyQuaternion(quat).add(pos);
+      for (const ev of vehicle.events.splice(0)) {
+        fx.onEvent(ev);
+        hud.onFuelEvent(ev);
+      }
+      fx.update(dt, vehicle, gs.camera);
+      rig.shake = fx.shake;
       rig.update(dt, pos, quat, vehicle.ch.vel, eye);
       hud.update(dt, vehicle, rig.name, bodyMode);
       gs.renderer.render(gs.scene, gs.camera);

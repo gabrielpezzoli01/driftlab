@@ -48,6 +48,9 @@ export class BrakeSystem {
   readonly axle: [BrakeSpec, BrakeSpec];
   absEnabled: boolean;
   biasFront: number;
+  /** Durite brûlée ou arrachée : le circuit ne tient plus de pression. */
+  failFront = false;
+  failRear = false;
 
   // état hydraulique
   pedalForce = 0;
@@ -117,8 +120,8 @@ export class BrakeSystem {
 
     this.pedalForce = clamp(inp.brake, 0, 1) * s.maxPedalForce;
     this.mcPressure = this.masterPressure(this.pedalForce, this.vacuum);
-    const tF = this.mcPressure * 2 * this.biasFront;
-    const tR = this.mcPressure * 2 * (1 - this.biasFront);
+    const tF = this.failFront ? 0 : this.mcPressure * 2 * this.biasFront;
+    const tR = this.failRear ? 0 : this.mcPressure * 2 * (1 - this.biasFront);
     this.lineF += (tF - this.lineF) * (1 - Math.exp(-dt / (tF > this.lineF ? s.lineLagApply : s.lineLagRelease)));
     this.lineR += (tR - this.lineR) * (1 - Math.exp(-dt / (tR > this.lineR ? s.lineLagApply : s.lineLagRelease)));
 
@@ -195,6 +198,7 @@ export class BrakeSystem {
   reset(): void {
     this.pedalForce = this.mcPressure = this.lineF = this.lineR = this.vRef = this.prevInput = 0;
     this.vacuum = 1;
+    this.failFront = this.failRear = false;
     for (let i = 0; i < 4; i++) {
       this.wheelP[i] = 0;
       this.absActive[i] = false;

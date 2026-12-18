@@ -40,6 +40,7 @@ import {
 } from './parts/suspensionParts';
 import { DISC_FACE_IN, DISC_FACE_OUT, buildBrake, buildRim, buildTireGeometry } from './parts/wheelParts';
 import { tubeBetween, v3 } from './geo';
+import { buildFuelParts } from './parts/fuelParts';
 
 export type BodyMode = 0 | 1 | 2 | 3; // 0 pleine, 1 fantôme, 2 sans carrosserie, 3 mécanique seule
 
@@ -134,6 +135,11 @@ export class CarView {
   /** Position de l'œil du conducteur (châssis) : remplacée par celle du modèle 3D s'il en fournit une. */
   readonly eye = EYE.clone();
   private modelRes: ModelResult | null = null;
+  private liquid: THREE.Mesh | null = null;
+  private liquidGrid = { x: 14, z: 10 };
+  private liquidMat: THREE.MeshPhysicalMaterial | null = null;
+  private readonly baseColors = new Map<THREE.Material, THREE.Color>();
+  private lastChar = -1;
   private readonly cabinStatic: THREE.Object3D[] = [];
   private readonly cabinControls: THREE.Object3D[] = [];
   private readonly ownSteering: THREE.Object3D[] = [];
@@ -151,6 +157,7 @@ export class CarView {
     const prop = buildPropshaft();
     this.propTube = new THREE.Mesh(prop.tube, materials.steel);
     this.buildPowertrain(prop);
+    this.buildFuelTank();
     this.buildCorners();
     this.cluster = new Cluster();
     const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.13), new THREE.MeshBasicMaterial({ map: this.cluster.texture }));
@@ -347,6 +354,71 @@ export class CarView {
     // échappement
     mesh(buildExhaust(COLLECTOR_LOCAL(spec.engine).add(ENGINE_POS)), m.exhaust, this.drivelineGroup, true);
     void cylX;
+  }
+
+  // ------------------------------------------------------------------ carburant
+  private buildFuelTank(): void {
+    const { m, v } = this;
+    const spec = v.spec.fuel;
+    const f = buildFuelParts(spec);
+    mesh(f.shell, m.alloyGhost, this.drivelineGroup).position.set(spec.tank.cx, spec.tank.cy, spec.tank.cz);
+    mesh(f.fittings, m.steel, this.drivelineGroup);
+    mesh(f.line, m.rubber, this.drivelineGroup);
+    this.liquidMat = new THREE.MeshPhysicalMaterial({ color: 0xe9a418, transparent: true, opacity: 0.82, roughness: 0.12, metalness: 0, clearcoat: 1, emissive: 0x000000 });
+    const liq = new THREE.Mesh(f.liquid, this.liquidMat);
+    liq.position.set(spec.tank.cx, spec.tank.cy - spec.tank.ly / 2 + 0.002, spec.tank.cz);
+    liq.renderOrder = 1;
+    this.drivelineGroup.add(liq);
+    this.liquid = liq;
+    this.liquidGrid = { x: f.gridX, z: f.gridZ };
+  }
+
+  /** Surface du carburant : sommet de la boîte déplacé selon la pente de la surface libre (ballottement) et le niveau réels. */
+  private updateFuelTank(): void {
+    const liq = this.liquid;
+    if (!liq) return;
+    const fuel = this.v.fuel;
+    const pos = liq.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const t = fuel.spec.tank;
+    const w = t.lx * 0.985;
+    const d = t.lz * 0.985;
+    const ripple = Math.min(0.004, Math.abs(fuel.slopeX) * 0.02 + Math.abs(fuel.slopeZ) * 0.02);
+    for (let i = 0; i < pos.count; i++) {
+      // sommets du haut : y = 1 (réglé en hauteur de liquide), sommets du bas : y = 0
+      const ux = pos.getX(i);
+      const uz = pos.getZ(i);
+      const isTop = (liq.geometry as THREE.BoxGeometry).userData.top?.[i] ?? pos.getY(i) > 0.5;
+      if (!(liq.geometry as THREE.BoxGeometry).userData.top) {
+        const arr: boolean[] = [];
+        for (let k = 0; k < pos.count; k++) arr.push(pos.getY(k) > 0.5);
+        (liq.geometry as THREE.BoxGeometry).userData.top = arr;
+      }
+      if (isTop) {
+        const depth = fuel.depthAt(ux * (t.lx / w), uz * (t.lz / d));
+        pos.setY(i, Math.max(depth, 0.0005) + Math.sin(this.frame * 0.1 + ux * 14 + uz * 9) * ripple);
+      } else pos.setY(i, 0);
+    }
+    pos.needsUpdate = true;
+    liq.geometry.computeVertexNormals();
+    liq.visible = fuel.volumeL > 0.01;
+    if (this.liquidMat) this.liquidMat.emissive.setRGB(fuel.engulf * 0.6, fuel.engulf * 0.18, 0);
+  }
+
+  /** Carbonisation de la carrosserie (suie) et vitres encrassées, d'après les dégâts. */
+  private updateChar(): void {
+    const c = this.v.damage.body;
+    if (Math.abs(c - this.lastChar) < 0.005) return;
+    this.lastChar = c;
+    const mats: THREE.Material[] = [this.m.paint];
+    if (this.modelRes) for (const mat of this.modelRes.materials) if (mat.name.endsWith('-paint')) mats.push(mat);
+    for (const mat of mats) {
+      const pm = mat as THREE.MeshPhysicalMaterial;
+      if (!this.baseColors.has(mat)) this.baseColors.set(mat, pm.color.clone());
+      pm.color.copy(this.baseColors.get(mat)!).lerp(new THREE.Color(0x0a0908), c * 0.88);
+      pm.roughness = 0.34 + c * 0.55;
+      pm.clearcoat = 1 - c * 0.9;
+    }
+    this.m.glass.opacity = this.mode === 1 ? 0.1 : 0.38 + c * 0.4;
   }
 
   // ------------------------------------------------------------------ coins : suspension, freins, roues
@@ -593,6 +665,8 @@ export class CarView {
     this.pinion.rotation.x = -v.propAngle;
 
     this.updateCornersAll();
+    this.updateFuelTank();
+    this.updateChar();
 
     // habitacle : volant, pédales, levier
     const spinner = this.steeringWheel.userData.spinner as THREE.Group;

@@ -1,4 +1,5 @@
 import { RAD_TO_RPM } from '../sim/math';
+import type { FuelEvent } from '../sim/fuel';
 import type { Vehicle } from '../sim/vehicle';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -19,7 +20,9 @@ export class Hud {
     help: $('help'),
     cam: $('camname'),
     credit: $('credit'),
+    fuel: $('fuel'),
   };
+  private notice = { text: '', until: 0 };
   private acc = 0;
   private fps = 60;
   debugOn = false;
@@ -28,6 +31,19 @@ export class Hud {
   setCredit(text: string): void {
     this.el.credit.textContent = text;
     this.el.credit.style.display = 'block';
+  }
+
+  /** Notification brève (4 s) sur un événement du carburant. */
+  onFuelEvent(ev: FuelEvent): void {
+    const text: Partial<Record<FuelEvent['type'], string>> = {
+      puncture: 'Réservoir percé : l’essence fuit',
+      ignition: 'L’essence s’enflamme !',
+      rupture: 'Réservoir déchiré par le feu : fuite enflammée',
+      explosion: 'EXPLOSION — R pour réinitialiser',
+      empty: 'Panne sèche',
+    };
+    const t = text[ev.type];
+    if (t) this.notice = { text: t, until: performance.now() + 4500 };
   }
 
   toggleDebug(): void {
@@ -64,8 +80,18 @@ export class Hud {
     const bk = v.brakes;
     const absNow = bk.absActive.some(Boolean);
     this.el.status.textContent = `${v.assisted ? 'AUTO' : 'MANUEL'} · direction ${v.steerAssist ? 'assistée' : 'brute'} · ABS ${bk.absEnabled ? (absNow ? 'ACTIF' : 'prêt') : 'coupé'} · freins ${(bk.biasFront * 100).toFixed(0)}/${(100 - bk.biasFront * 100).toFixed(0)} · vue ${modes[bodyMode]} · ${cameraName}`;
+    const fu = v.fuel;
+    this.el.fuel.textContent = `Essence ${fu.volumeL.toFixed(1).replace('.', ',')} L · ${fu.flowLph.toFixed(1).replace('.', ',')} L/h${fu.leakLps > 0.001 ? ' · FUITE' : ''}${fu.refueling ? ' · plein en cours' : ''}`;
+    this.el.fuel.classList.toggle('warn', fu.volumeL < fu.spec.lowFuelL || fu.leakLps > 0.001);
     let msg = '';
-    if (!e.ignition) msg = 'Moteur coupé — appuyez sur I pour démarrer';
+    if (fu.exploded) msg = 'Voiture détruite — R pour réinitialiser';
+    else if (performance.now() < this.notice.until) msg = this.notice.text;
+    else if (fu.carFire > 0.05) msg = 'INCENDIE ! Éloignez-vous ou R pour réinitialiser';
+    else if (fu.leakLps > 0.001) msg = `Fuite d’essence : ${fu.leakLps.toFixed(2).replace('.', ',')} L/s`;
+    else if (fu.starved && fu.volumeL < 0.3) msg = 'Panne sèche — P pour faire le plein (à l’arrêt, moteur coupé)';
+    else if (fu.starved) msg = 'Pompe à sec (carburant ballotté) : le moteur s’étouffe';
+    else if (fu.volumeL < fu.spec.lowFuelL && e.running) msg = `Réserve : ${fu.volumeL.toFixed(1).replace('.', ',')} L`;
+    else if (!e.ignition) msg = 'Moteur coupé — appuyez sur I pour démarrer';
     else if (e.starter) msg = 'Démarreur…';
     else if (!e.running) msg = 'Moteur calé — appuyez sur I (deux fois : coupe puis redémarre)';
     else if (g.grindTimer > 0) msg = 'Craquement ! Enfoncez l’embrayage (Maj) avant de changer de rapport';
@@ -85,6 +111,14 @@ export class Hud {
     lines.push(`arbre primaire ${(v.inputOmega * RAD_TO_RPM).toFixed(0)} tr/min   arbre de transmission ${(v.gearbox.finalRatio * 0.5 * (v.corners[2].omega + v.corners[3].omega) * RAD_TO_RPM).toFixed(0)} tr/min`);
     const bk = v.brakes;
     lines.push(`freinage  pédale ${bk.pedalForce.toFixed(0)} N  vide servo ${(bk.vacuum * 100).toFixed(0)} %  maître-cyl. ${(bk.mcPressure / 1e5).toFixed(0)} bar  circuits AV ${(bk.lineF / 1e5).toFixed(0)} / AR ${(bk.lineR / 1e5).toFixed(0)} bar  répartition ${(bk.biasFront * 100).toFixed(0)} % AV  ABS ${bk.absEnabled ? 'oui' : 'non'}  vRef ${(bk.vRef * 3.6).toFixed(0)} km/h`);
+    const fu = v.fuel;
+    lines.push(`carburant  ${fu.volumeL.toFixed(2)} L (${((fu.volumeL / fu.spec.capacityL) * 100).toFixed(0)} %)  masse ${fu.massKg.toFixed(1)} kg  débit ${fu.flowLph.toFixed(1)} L/h  consommé ${fu.burnedL.toFixed(2)} L  crépine ${(fu.pickupDepth * 1000).toFixed(0)} mm ${fu.starved ? '(À SEC)' : ''}`);
+    lines.push(`ballottement  pente AV/AR ${((Math.atan(fu.slopeX) * 180) / Math.PI).toFixed(1)}°  pente G/D ${((Math.atan(fu.slopeZ) * 180) / Math.PI).toFixed(1)}°  centre de gravité du liquide x ${(fu.cgX * 100).toFixed(1)} cm z ${(fu.cgZ * 100).toFixed(1)} cm${fu.weightless ? '  APESANTEUR' : ''}`);
+    const pud = fu.puddles.reduce((a, p) => a + p.volumeL, 0);
+    lines.push(`fuite ${fu.leakLps.toFixed(3)} L/s (${fu.holes.length} orifice${fu.holes.length > 1 ? 's' : ''})  flaques ${fu.puddles.length} / ${pud.toFixed(2)} L  évaporé ${fu.evaporatedL.toFixed(2)} L  brûlé ${fu.burnedPuddleL.toFixed(2)} L`);
+    lines.push(`feu ${fu.ignited ? 'OUI' : 'non'}  intensité ${(fu.carFire * 100).toFixed(0)} %  paroi réservoir ${fu.wallTemp.toFixed(0)} °C  échappement ${v.exhaustTemp.toFixed(0)} °C  choc ΔV ${v.impactDeltaV.toFixed(1)} m/s`);
+    const dm = v.damage;
+    lines.push(`dégâts  moteur ${(dm.engine * 100).toFixed(0)} %  pneus ${dm.tires.map((x) => (x * 100).toFixed(0)).join('/')} %  freins AV ${(dm.brakeFront * 100).toFixed(0)} % AR ${(dm.brakeRear * 100).toFixed(0)} %  carbonisation ${(dm.body * 100).toFixed(0)} %`);
     lines.push('');
     lines.push('roue   Fz(N)  glis.long  dérive(°)  course(mm)  P étrier(bar)  couple(N·m)  disque(°C)  garn.(°C)  garn.(mm)  ABS  ω(rad/s)');
     v.corners.forEach((c, i) =>

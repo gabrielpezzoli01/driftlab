@@ -27,7 +27,7 @@ ZQSD/WASD, Espace, R, C, I, T, H, X, G, K, embrayage/boîte manuels et assistés
 ## Chantier physique réaliste (session 3)
 - [x] Étape 1 : défauts visuels, voie et roues calées sur le modèle
 - [x] Étape 2 : freinage hydraulique, thermique, ABS, frein à main
-- [ ] Étape 3 : carburant, ballottement, fuite, incendie/explosion, ravitaillement
+- [x] Étape 3 : carburant, ballottement, fuite, incendie/explosion, ravitaillement
 - [ ] Étape 4 : moteur par pression de cylindre, soupapes/arbre à cames visibles
 - [ ] Étape 5 : transmission (synchros, embrayage thermique, forçage avec dégâts, différentiel)
 - [ ] Étape 6 : pneus (température, usure, pression), châssis, collisions de base

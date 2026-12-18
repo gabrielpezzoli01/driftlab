@@ -81,6 +81,8 @@ export class Corner {
   steer = 0;
   kf = 0;
   sf = 0;
+  /** Facteur d'adhérence (pneu brûlé < 1). */
+  gripScale = 1;
   /** Température du disque (°C), mise à jour par le système de freinage. */
   temp = 20;
   /** Couple de freinage maximal disponible (N·m), fourni par le système de freinage. */
@@ -209,7 +211,7 @@ export class Corner {
         const a = relaxationFactor(Math.max(Math.hypot(vx, vy), Math.abs(rw)), dt, t.relaxLength);
         this.kf += a * (kappaSS - this.kf);
         this.sf += a * (slipSS - this.sf);
-        const F = tireForces(t, fn, this.kf, this.sf, surface);
+        const F = tireForces(t, fn, this.kf, this.sf, surface * this.gripScale);
         fx = F.fx;
         fy = F.fy;
         this.sigma = F.sigma;
@@ -284,5 +286,6 @@ export class Corner {
     this.sf = 0;
     this.temp = 20;
     this.brakeCmd = 0;
+    this.gripScale = 1;
   }
 }

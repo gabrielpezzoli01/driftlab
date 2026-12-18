@@ -15,6 +15,8 @@ const angleDiff = (a: number, b: number): number => {
 /** Quatre caméras : poursuite, intérieur (tête mobile à la souris), inspection autour de la voiture, libre (clic droit + ZQSD/WASD, E/F monter-descendre). */
 export class CameraRig {
   mode = 0;
+  /** Amplitude de secousse (m) appliquée après le calcul de la caméra (explosion, impacts). */
+  shake = 0;
   private readonly orbit: OrbitControls;
   private yaw = 0;
   private readonly pos = new THREE.Vector3();
@@ -133,6 +135,11 @@ export class CameraRig {
         if (k.isDown('f')) cam.position.y -= v;
       }
       cam.position.y = Math.max(cam.position.y, 0.15);
+    }
+    if (this.shake > 0.002) {
+      cam.position.x += (Math.random() - 0.5) * this.shake;
+      cam.position.y += (Math.random() - 0.5) * this.shake;
+      cam.position.z += (Math.random() - 0.5) * this.shake;
     }
     cam.updateProjectionMatrix();
   }

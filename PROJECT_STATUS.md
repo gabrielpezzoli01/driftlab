@@ -7,8 +7,8 @@ _Dernière mise à jour : 15 décembre 2026 — session 2._
 |---|---|---|
 | 1 | Défauts visuels + voie/roues calées sur le modèle | ✅ fait |
 | 2 | Freinage réel : hydraulique, servofrein à vide, thermique, fading, usure, ABS, frein à main | ✅ fait |
-| 3 | Carburant : réservoir, consommation, ballottement, fuite, flaque, incendie/explosion, ravitaillement | ⏳ prochaine (« continue ») |
-| 4 | Moteur par pression de cylindre : papillon → air → injection → combustion → pression → couple, arbre à cames/soupapes visibles | ⏳ |
+| 3 | Carburant : réservoir, consommation, ballottement, fuite, flaque, incendie/explosion, ravitaillement | ✅ fait |
+| 4 | Moteur par pression de cylindre : papillon → air → injection → combustion → pression → couple, arbre à cames/soupapes visibles | ⏳ prochaine (« continue ») |
 | 5 | Transmission : embrayage thermique, synchros, forçage avec dégâts, cardans, différentiel par glissement | ⏳ |
 | 6 | Pneus (température, usure, pression), transfert de charge, collisions de base | ⏳ |
 
@@ -23,6 +23,21 @@ _Dernière mise à jour : 15 décembre 2026 — session 2._
 Pédale → servofrein (vide du collecteur, réserve finie : moteur coupé la pédale devient dure) → maître-cylindre (pression = force / surface) → circuits AV/AR avec palonnier réglable et retard hydraulique → ABS par roue (désactivable) → étrier : force de serrage = pression × surface des pistons, couple = 2 × μ(T) × force × rayon effectif. Échauffement disque/garniture selon l'énergie dissipée, refroidissement selon la vitesse + rayonnement, fading au-delà de ~500 °C, usure de garniture, frein à main mécanique arrière. Visuel : plaquettes qui se rapprochent du disque, disques qui rougissent.
 **Approximations** : course visuelle des plaquettes amplifiée ×8 ; thermique à 2 nœuds par roue (pas de gradient dans le disque) ; pas d'ébullition du liquide de frein ; ABS = logique à seuils (pas de pompe détaillée) ; μ de garniture constant en pression.
 **Nouvelles touches** : `B` ABS, `[` `]` répartition avant/arrière (aide `K`). Télémétrie `G` : pédale, vide servo, pressions maître-cylindre/circuits/étriers, couple, températures disque et garniture, épaisseur de garniture, ABS par roue.
+
+### Étape 3 — fait
+Réservoir de 60 L derrière l'essieu arrière, niveau réel en litres, consommation calculée depuis la puissance indiquée du moteur (≈ 49 L/h plein gaz, ≈ 0,7 L/h au ralenti), masse et répartition de poids qui varient avec le niveau, ballottement (oscillateur du premier mode, conservation du volume), crépine de pompe (famine en virage serré à bas niveau, panne sèche, apesanteur), fuite par orifice (Torricelli) avec flaques et traînée sur la route, allumage (manuel, étincelles de choc, échappement brûlant), nappes qui brûlent et se propagent, échauffement du réservoir, explosion (boule de feu, onde de choc, souffle qui projette la voiture et les caisses, caméra qui tremble), dégâts du feu (moteur, pneus, durites de frein, carbonisation), ravitaillement. Visuel : réservoir transparent avec surface du carburant animée (vues X), flaques brillantes, flammes, fumée, gouttes, boule de feu, lumière vacillante, combiné avec jauge d'essence et voyant de réserve, HUD, télémétrie (G).
+**Nouvelles touches** : `P` plein (maintenir, à l'arrêt moteur coupé), `L` perce le réservoir, `O` étincelle, `Retour arrière` explosion forcée, `R` réinitialise tout (réservoir réparé et rempli à 45 L, feu éteint, flaques effacées).
+**Approximations** : le couple moteur n'est pas encore relié à la coupure d'injection (étape 4) ; ballottement à surface plane (pas de vagues ni de projections) ; l'inertie du liquide mobile n'est pas rendue au châssis (effet < 60 N sur 33 kg) ; pas de déformation de carrosserie ni de pièces arrachées (dégâts = état de santé) ; l'explosion n'est pas modélisée par CFD (formule d'énergie + ΔV) ; le feu n'allume pas les caisses.
+
+### Comment tester l'étape 3 (à vous de jouer)
+1. **Consommation** : `G` : « carburant » (litres, débit L/h). Ralenti ≈ 0,7 L/h, plein gaz ≈ 40–50 L/h, ~0 en décélération pied levé au-dessus de 1 500 tr/min. Pour aller vite : console du navigateur `driftlab.vehicle.fuel.volumeL = 3`.
+2. **Panne sèche** : laissez descendre sous 7 L (« RÉSERVE » au combiné et au HUD) puis jusqu'à 0 : le moteur s'étouffe et cale ; `P` (arrêt, moteur coupé `I`) refait le plein à 0,9 L/s.
+3. **Ballottement** : `G` puis slalom : pentes et centre de gravité du liquide dans la télémétrie ; vue `X` (vue mécanique) : la surface du carburant bouge dans le réservoir. Avec 4–5 L et un virage serré à haute vitesse, la crépine se dénoie (« Pompe à sec ») et le moteur s'étouffe.
+4. **Poids** : plein/vide, le comportement change légèrement (surtout au freinage/lancer) car le réservoir est derrière l'essieu.
+5. **Fuite** : `L` : message « Réservoir percé », flaque brillante qui s'élargit, traînée derrière la voiture en roulant, gouttes à l'orifice (vue arrière), débit en télémétrie.
+6. **Incendie** : `O` (étincelle) sur une fuite : l'essence s'enflamme, flammes et fumée, intensité et température de paroi en télémétrie, pneus arrière puis moteur qui se dégradent. Sinon, laissez la fuite vous rouler dessus moteur chaud : allumage spontané possible.
+7. **Explosion** : laissez brûler sous la voiture arrêtée (paroi à 300 °C) ou `Retour arrière` : boule de feu, souffle qui projette la voiture et le mur de caisses (à 80 m), moteur détruit, freins endommagés. `R` pour recommencer.
+8. **Choc** : heurtez violemment le flanc d'une rampe (≥ 80 km/h) : « Réservoir percé », parfois allumage.
 
 ### Comment tester l'étape 1 et 2 (à vous de jouer)
 1. **Voie** : vue arrière et trois-quarts (`C`) : les 4 roues doivent remplir les ailes ; `X` pour la vue mécanique.
